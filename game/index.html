@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glowcap Hollow — a colony sim in a mushroom valley</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0d1b26;
+    color: #e8f0f2;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 13px;
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 720px; }
+  /* ---- Top HUD: resources, clock, controls ---- */
+  #hud {
+    display: flex; align-items: center; gap: 5px;
+    height: 54px; padding: 0 8px;
+    background: linear-gradient(180deg, #12293a, #0e2231);
+    border-bottom: 2px solid #2c4a5e;
+  }
+  #hud h1 { font-size: 15px; color: #4de8d2; white-space: nowrap; margin-right: 2px; }
+  #hud h1 span { color: #e86fd8; }
+  .res {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px; padding: 3px 6px; white-space: nowrap; font-weight: 600; font-size: 12px;
+  }
+  .res.low { border-color: #ff5a5a; color: #ff9a9a; }
+  #day-readout { font-weight: 700; color: #ffd166; white-space: nowrap; padding: 4px 4px; font-size: 12px; }
+  #clock-readout { white-space: nowrap; padding: 4px 4px; color: #bfe8ff; font-size: 12px; }
+  #pop-readout, #morale-readout, #score-readout { white-space: nowrap; padding: 4px 3px; font-size: 12px; }
+  #morale-readout.low { color: #ff9a9a; }
+  .spacer { flex: 1; }
+  button {
+    background: #1d3a4e; color: #e8f0f2; border: 1px solid #2c4a5e;
+    border-radius: 6px; padding: 4px 7px; cursor: pointer; font-weight: 600; font-size: 12px;
+  }
+  button:hover { background: #27506a; }
+  button.active { background: #0f766e; border-color: #4de8d2; color: #fff; }
+  /* ---- Main row ---- */
+  #main { display: flex; flex: 1; min-height: 0; }
+  #sidebar {
+    width: 196px; flex: none; padding: 8px;
+    background: #0e2231; border-right: 2px solid #2c4a5e;
+    overflow-y: auto;
+  }
+  #sidebar h3 { color: #4de8d2; font-size: 13px; margin: 8px 0 4px; }
+  #sidebar h3:first-child { margin-top: 0; }
+  #objectives { list-style: none; }
+  #objectives li { padding: 3px 0; color: #cfe3ea; }
+  #objectives li.done { color: #8fce5a; }
+  #light-reserve { color: #ffc46b; font-size: 12px; margin-top: 4px; }
+  #selection p { margin: 3px 0; }
+  #selection .bad { color: #ff9a9a; }
+  .job-btn { padding: 3px 6px; margin: 1px; font-size: 11px; }
+  .job-btn:disabled { opacity: 0.45; cursor: default; }
+  #alerts { list-style: none; }
+  #alerts li { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 12px; }
+  #alerts li.bad { color: #ff9a9a; }
+  #alerts li.good { color: #8fce5a; }
+  #alerts li.warn { color: #ffd166; }
+  .hint { color: #8fa8b5; font-size: 11px; }
+  /* ---- Map ---- */
+  #mapwrap { position: relative; flex: 1; background: #071018; display: flex; align-items: center; justify-content: center; }
+  #map { display: block; border: 2px solid #2c4a5e; border-radius: 4px; cursor: pointer; }
+  .banner {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    background: rgba(13, 27, 38, 0.92); border: 1px solid #2c4a5e; border-radius: 6px;
+    padding: 6px 14px; font-weight: 700; display: none; max-width: 760px; text-align: center;
+  }
+  .banner.show { display: block; }
+  .banner.bad { border-color: #ff5a5a; color: #ffb3b3; }
+  .banner.good { border-color: #8fce5a; color: #c9ecb0; }
+  .banner.warn { border-color: #ffd166; color: #ffe9a8; }
+  /* ---- Build menu: floats over the map's right edge ---- */
+  #build-menu {
+    position: absolute; top: 44px; right: 10px; width: 218px;
+    background: rgba(13, 27, 38, 0.93); border: 1px solid #2c4a5e; border-radius: 8px;
+    padding: 8px; display: none; max-height: 560px; overflow-y: auto;
+  }
+  #build-menu.open { display: block; }
+  #build-menu h3 { color: #4de8d2; margin-bottom: 6px; }
+  .build-item {
+    display: block; width: 100%; text-align: left; margin-bottom: 4px;
+    background: #16324a; padding: 5px 7px;
+  }
+  .build-item.selected { background: #0f766e; border-color: #4de8d2; }
+  .build-name { display: block; font-weight: 700; }
+  .build-cost { display: block; color: #ffd166; font-size: 11px; }
+  .build-upkeep { display: block; color: #ff9a9a; font-size: 11px; }
+  .build-desc { display: block; color: #b9cdd8; font-size: 11px; font-weight: 400; }
+  /* ---- Trader ---- */
+  #trader {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(13, 27, 38, 0.94); border: 1px solid #f2c14e; border-radius: 8px;
+    padding: 8px 12px; display: none; text-align: center;
+  }
+  #trader.show { display: block; }
+  #trader h3 { color: #f2c14e; margin-bottom: 4px; }
+  #trader button { margin: 3px; }
+  /* ---- Game over ---- */
+  #gameover {
+    position: absolute; inset: 0; background: rgba(7, 16, 24, 0.82);
+    display: none; align-items: center; justify-content: center; text-align: center;
+  }
+  #gameover.show { display: flex; }
+  #gameover .card {
+    background: #12293a; border: 2px solid #4de8d2; border-radius: 10px;
+    padding: 24px 32px; max-width: 520px;
+  }
+  #gameover h2 { color: #4de8d2; margin-bottom: 10px; }
+  #gameover p { margin: 6px 0; }
+  #gameover button { margin-top: 12px; padding: 8px 18px; font-size: 14px; }
+  /* ---- Footer hints ---- */
+  #foot {
+    height: 26px; display: flex; align-items: center; padding: 0 10px; gap: 14px;
+    background: #0a1822; color: #8fa8b5; font-size: 11px; border-top: 1px solid #2c4a5e;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <h1>Glowcap <span>Hollow</span></h1>
+    <span class="res" id="res-wood">🪵 Wood 0</span>
+    <span class="res" id="res-stone">🪨 Stone 0</span>
+    <span class="res" id="res-food">🌿 Food 0</span>
+    <span class="res" id="res-meals">🍲 Meals 0</span>
+    <span class="res" id="res-glowcap">🍄 Glowcap 0</span>
+    <span class="res" id="res-crystal">💎 Crystal 0</span>
+    <span class="res" id="res-gold">🪙 Gold 0</span>
+    <span id="day-readout">Day 1 · Spring</span>
+    <span id="clock-readout">07:00 ☀️ Day</span>
+    <span id="pop-readout">👥 6/6 colonists</span>
+    <span id="morale-readout">♥ Morale 72</span>
+    <span id="score-readout">Score 0</span>
+    <span class="spacer"></span>
+    <button id="btn-pause" title="Pause (Space)">⏸</button>
+    <button id="btn-speed1" class="active" title="Speed 1">1×</button>
+    <button id="btn-speed2" title="Speed 2">2×</button>
+    <button id="btn-speed3" title="Speed 3">3×</button>
+    <button id="btn-build" title="Build menu (B)">🔨</button>
+    <button id="btn-mute" title="Mute (M)">🔊</button>
+  </header>
+  <div id="main">
+    <aside id="sidebar">
+      <h3>Objectives</h3>
+      <ul id="objectives"></ul>
+      <p id="light-reserve"></p>
+      <h3>Selected</h3>
+      <div id="selection"></div>
+      <h3>News</h3>
+      <ul id="alerts"></ul>
+    </aside>
+    <div id="mapwrap">
+      <canvas id="map"></canvas>
+      <div class="banner" id="banner"></div>
+      <div id="build-menu"></div>
+      <div id="trader">
+        <h3>🧳 Wandering Trader</h3>
+        <p id="trader-gold"></p>
+        <button data-trade="buyFood">Buy 20 Food — 10 Gold</button>
+        <button data-trade="sellGlowcap">Sell 10 Glowcap — 15 Gold</button>
+        <button data-trade="buyCrystal">Buy 5 Crystal — 12 Gold</button>
+      </div>
+      <div id="gameover">
+        <div class="card">
+          <h2 id="gameover-title"></h2>
+          <div id="gameover-body"></div>
+          <button onclick="location.reload()">Play again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer id="foot">
+    <span>Click: select / place · Click ground with a colonist selected to send them · B: build menu · Space: pause · 1/2/3: speed · Esc: close · M: mute</span>
+    <button id="btn-restart" title="Restart">↻ Restart</button>
+    <span class="spacer"></span>
+    <span>Survive 4 seasons. Keep them fed, warm and lit.</span>
+  </footer>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
